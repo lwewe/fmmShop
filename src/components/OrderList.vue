@@ -204,80 +204,38 @@
         </div>
         <!--      肯德基-->
         <!--    点餐-->
-        <div class="listItem" v-if="item.ord_bs == 4" @click="toorderOrder(item.id, item.pf, item.storeId, item.type)">
-          <div class="orderNo">
-            <div class="orderNum orderTime">订单号:{{ item.orderid }}</div>
-            <!--    订单状态-->
-            <div>
-              <!--          <div class="time">支付剩余时间 10:25</div>-->
-              <!--                    <div class="otherType">已取消</div>-->
-              <!--              <div class="otherType" v-if="item.status==0">待付款</div>-->
-              <!--              <div class="otherType" v-if="item.status==1">已付款待出餐</div>-->
-              <!--              <div class="otherType" v-if="item.status==2">出餐中</div>-->
-              <!--              <div class="otherType" v-if="item.status==3">出餐成功</div>-->
-              <!--              <div class="otherType" v-if="item.status==4">确认收货</div>-->
-              <!--              <div class="otherType" v-if="item.status==5">出餐失败退款</div>-->
-              <!--              <div class="otherType" v-if="item.status==10">订单关闭</div>-->
-              <div class="otherType">{{ item.statusstr }}</div>
-              <!--                    <div class="otherType">待使用</div>-->
-            </div>
-          </div>
-          <!--      影片-->
-          <div class="filmBox"  v-if="item.type == 3"  v-for="item2 in JSON.parse(item.products)" :key="item2.id">
-            <!--                        {{item2}}-->
-            <div class="film">
-              <div class="filmImg">
-                <img class="img" :src="item2.goodsImage" alt="">
-              </div>
-              <div class="rightBox">
-                <div class="filmName">{{
-                  item2.goodsName
-                }}
-                </div>
-                <div class="startTime textBox" style="margin-top: 0px">
-                  <!-- {{
-                    item2.listname || item2.goodlistname || item2.listname || item2.config
-                  }} -->
-                </div>
-              </div>
-            </div>
-          </div>
+         <div class="listItem" v-if="item.ord_bs == 4" @click="toorderOrder(item.id, item.pf, item.storeId, item.type)">
+  <div class="orderNo">
+    <div class="orderNum orderTime">订单号:{{ item.orderid }}</div>
+    <div>
+      <div class="otherType">{{ item.statusstr }}</div>
+    </div>
+  </div>
 
-          <div class="filmBox" v-if="item.type != 3"  v-for="item2 in JSON.parse(item.goods)" :key="item2.id">
-            <!--                        {{item2}}-->
-            <div class="film">
-              <div class="filmImg">
-                <img class="img" :src="item2.goodImg || item2.itemImage || item2.imageUrl || item2.itemImage" alt="">
-              </div>
-              <div class="rightBox">
-                <div class="filmName">{{
-                  item2.goodName || item2.itemName || item2.nameCn || item2.itemName
-                }}
-                </div>
-                <div class="startTime textBox" style="margin-top: 0px">
-                  {{
-                    item2.listname || item2.goodlistname || item2.listname || item2.config
-                  }}
-                </div>
-              </div>
-            </div>
-          </div>
-
-
-
-
-          <!--      价格-->
-          <div class="priceBox" style="margin-top: -1px">
-            <div>共{{ JSON.parse(item.goods).length }}件商品</div>
-            <div>
-              总计: <span class="priceNum">{{ item.zongji }}</span><span class="first">元</span>
-            </div>
-          </div>
-          <!--          <div class="button">-->
-          <!--            <div class="cancel">删除订单</div>-->
-          <!--            &lt;!&ndash;          <div class="cancel toPay">去支付</div>&ndash;&gt;-->
-          <!--          </div>-->
+  <!-- 商品列表：统一走 getOrderGoodsList，兼容 type 3/4 及 goods 为 null -->
+  <div class="filmBox" v-for="(item2, idx2) in getOrderGoodsList(item)"
+    :key="item2.id || item2.goodsOrderId || item2.productCode || idx2">
+    <div class="film">
+      <div class="filmImg">
+        <img class="img" :src="getOrderImgUrl(item2)" @error="onOrderImgError" alt="">
+      </div>
+      <div class="rightBox">
+        <div class="filmName">{{ getOrderGoodsName(item2) }}</div>
+        <div class="startTime textBox" style="margin-top: 0px" v-if="getOrderGoodsSpec(item2)">
+          {{ getOrderGoodsSpec(item2) }}
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 价格 -->
+  <div class="priceBox" style="margin-top: -1px">
+    <div>共{{ getOrderGoodsCount(item) }}件商品</div>
+    <div>
+      总计: <span class="priceNum">{{ item.zongji }}</span><span class="first">元</span>
+    </div>
+  </div>
+</div>
         <!--        蛋糕-->
         <div v-if="item.order">
           <div class="listItem" v-if="(item.order.ord_bs ? item.order.ord_bs == 5 : true) && item.order.flag == 3">
@@ -553,6 +511,40 @@ export default {
     }
   },
   methods: {
+    // ===== 新增：点餐订单兼容方法（只服务 ord_bs==4，不影响其他） =====
+  getOrderGoodsList(item) {
+    const raw = item.type == 3 ? (item.products || item.goods) : (item.goods || item.products)
+    if (!raw) return []
+    if (Array.isArray(raw)) return raw
+    try {
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed : []
+    } catch (e) {
+      return []
+    }
+  },
+  getOrderGoodsCount(item) {
+    const list = this.getOrderGoodsList(item)
+    return list.reduce((sum, g) => sum + (Number(g.num) || Number(g.quantity) || Number(g.count) || 1), 0)
+  },
+  getOrderImgUrl(g) {
+    let url = g.goodImg || g.itemImage || g.imageUrl || g.productImage || g.goodsImage || ''
+    if (!url) return 'https://yxfmm.bjyxfl.com/imgs/default-image.png'
+    url = url.replace(/^http:\/\//, 'https://')
+    url = url.split('!')[0]
+    return url
+  },
+  onOrderImgError(e) {
+    const fallback = 'https://yxfmm.bjyxfl.com/imgs/default-image.png'
+    if (e.target.src !== fallback) e.target.src = fallback
+  },
+  getOrderGoodsName(g) {
+    return g.goodName || g.itemName || g.nameCn || g.productName || g.product_name || g.goodsName || g.title || ''
+  },
+  getOrderGoodsSpec(g) {
+    return g.listname || g.goodlistname || g.config || g.memo || g.skuCode || ''
+  },
+  // ===== 以上新增，以下原有方法不动 =====
     toPay(id) {
       sessionStorage.removeItem("typesId")
       sessionStorage.removeItem("address")

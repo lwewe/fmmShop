@@ -85,7 +85,12 @@ export function getOderdetails(data){
         ...data
     })
 }
-
+export function getNewOrderDetail(data){
+    return setaxios.post("YiDiancan/dcorder",{
+        channel_no:store.state.channel_no,
+        ...data
+    })
+}
 // Catering/order
 export function getCateringdetail(data){
     return setaxios.post("Catering/show",{

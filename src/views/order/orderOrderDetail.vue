@@ -16,79 +16,40 @@
             <van-icon name="arrow"/>
           </div>
         </div>
-        <!-- <div class="leftBox" v-if="orderShow.packFlag != 2">
-          <div class="collectIcon" v-if="collectFlag==0" @click="changeCollect">
-            <img class="img" src="../../assets/order/sch.png" alt="">
-          </div>
-          <div class="collectIcon" v-else @click="changeCollect">
-            <img class="img" src="../../assets/order/scx.png" alt="">
-          </div>
-          <div class="collect">{{ collectFlag == 0 ? '收藏' : '已收藏' }}</div>
-        </div> -->
+         
       </div>
       <!--      订单-->
+           <!--      订单-->
       <div style="padding-bottom: 30px">
-
-         <div class="shopCenter"  v-if="types == 3" v-for="(item,index) in orderShow.products" :key="index">
+        <!-- 兼容：type 为 3 的情况 -->
+        <div class="shopCenter" v-if="types == 3" v-for="(item, index) in getOrderGoodsList(orderShow, 3)" :key="index">
           <div class="shopImg">
-            <img class="img" style="border-radius: 5px;"
-                 :src="item.goodsImage"
-                 alt="">
+            <img class="img" style="border-radius: 5px;" :src="getOrderImgUrl(item)" @error="onImgError" alt="">
           </div>
           <div class="shopInfo">
-            <div class="shopTitle">{{
-                item.goodsName
-              }}
-            </div>
-            <div class="filmName startTime">
-              <!-- {{
-                item.listname || item.goodlistname || item.listname || item.config
-              }} -->
-            </div>
-            
+            <div class="shopTitle">{{ getOrderGoodsName(item) }}</div>
+            <div class="filmName startTime">{{ getOrderGoodsSpec(item) }}</div>
             <div class="priceBox">
-              <div>
-                {{
-                  item.quantity
-                }}份
-              </div>
-              <div class="price">￥<span>{{ (item.salesPrice / 100).toFixed(2) }}</span></div>
+              <div>{{ item.quantity || item.num || item.count || 1 }}份</div>
+              <div class="price">￥<span>{{ getOrderPrice(item) }}</span></div>
             </div>
           </div>
         </div>
 
-
-        <div class="shopCenter"   v-if="types != 3" v-for="(item,index) in orderShow.goods" :key="index">
+        <!-- 兼容：type 不为 3 的情况（新老数据，包含 type 4） -->
+        <div class="shopCenter" v-if="types != 3" v-for="(item, index) in getOrderGoodsList(orderShow, types)" :key="index">
           <div class="shopImg">
-            <img class="img" style="border-radius: 5px;"
-                 :src="item.goodImg||item.itemImage||item.itemImage||item.imageUrl"
-                 alt="">
+            <img class="img" style="border-radius: 5px;" :src="getOrderImgUrl(item)" @error="onImgError" alt="">
           </div>
           <div class="shopInfo">
-            <div class="shopTitle">{{
-                item.goodName || item.itemName || item.itemName || item.nameCn
-              }}
-            </div>
-            <div class="filmName startTime">
-              {{
-                item.listname || item.goodlistname || item.listname || item.config
-              }}
-            </div>
-            
+            <div class="shopTitle">{{ getOrderGoodsName(item) }}</div>
+            <div class="filmName startTime">{{ getOrderGoodsSpec(item) }}</div>
             <div class="priceBox">
-              <div>
-                {{
-                  item.num || item.count || item.quantity
-                }}份
-              </div>
-              <div class="price">￥<span>{{ item.sumprice || item.oPrice }}</span></div>
+              <div>{{ item.num || item.count || item.quantity || 1 }}份</div>
+              <div class="price">￥<span>{{ getOrderPrice(item) }}</span></div>
             </div>
           </div>
         </div>
-
-
-
-
       </div>
       <div class="line">
         <div class="fullLeft"></div>
@@ -102,17 +63,36 @@
       </div>
     </div>
     <!--    v-if="orderShow.takeCode"-->
-    <div class="orderCenter deliveryCode" v-if="order.takeCode">
-      <div class="oederInfoText" style="padding: 0px;border: none;white-space: nowrap">取餐码</div>
-      <div style="margin-right: -5px">
-        <span style="padding-right: 5px" v-for="item in order.takeCode" :key="item">{{ item }}</span>
+        <!-- 取餐信息区域 - 同时显示取餐码和二维码 -->
+    <div class="orderCenter deliveryCode"
+      v-if="(order.takeCode || order.codes || (takeCodes && takeCodes.length)) || qrCodes"
+      style="display: block;">
+      
+      <div v-if="order.takeCode || order.codes || (takeCodes && takeCodes.length)" class="code-section">
+        <div class="oederInfoText" style="padding: 0px;border: none;white-space: nowrap">取餐码</div>
+        <div class="code-value">
+          <span v-for="item in order.takeCode" :key="item" class="code-item">{{ item }}</span>
+          <span v-if="order.codes && !order.takeCode">{{ order.codes }}</span>
+          <span v-if="!order.takeCode && !order.codes && takeCodes && takeCodes.length">
+            <span v-for="(item, idx) in takeCodes" :key="'t' + idx" class="code-item">{{ item }}</span>
+          </span>
+        </div>
       </div>
-    </div>
-    <div class="orderCenter deliveryCode" v-else-if="order.codes">
-      <div class="oederInfoText" style="padding: 0px;border: none">取餐码</div>
-      <div style="margin-right: -5px">
-        <!--        <span style="padding-right: 5px" v-for="item in order.takeCode" :key="item">{{ item }}</span>-->
-        {{ order.codes }}
+
+      <!-- 二维码部分 -->
+      <div v-if="qrCodes" class="qrcode-section">
+        <div class="qrcode-wrapper">
+          <!-- 单个二维码展示 -->
+          <div class="qrcode" v-if="qrCodeType === 'single'">
+            <canvas id="QRCode_header" class="img"></canvas>
+          </div>
+          <!-- 多个二维码展示 -->
+          <div class="qrcode-multiple" v-if="qrCodes && qrCodes.includes(' ')">
+            <div v-for="(code, idx) in qrCodes.split(' ')" :key="idx" class="qrcode-item">
+              <canvas :id="'QRCode_header_' + idx" class="img"></canvas>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     <div class="orderCenter deliveryCode" v-if="order.delivery">
@@ -151,12 +131,16 @@
 
 
 // import clipboard from 'clipboard'
-import {addcollect, getCateringdetail, getOderdetail,getOderdetails} from "@/api/mine";
-
+import {addcollect, getCateringdetail, getOderdetail,getOderdetails,getNewOrderDetail} from "@/api/mine";
+import QRCode from "qrcode";
 export default {
   name: "OrderDetail",
   data() {
-    return { types:'',
+    return { 
+      qrCodes: "",
+qrCodeType: "single",
+takeCodes: [],
+      types:'',
       orderInfo: [
         {
           id: 1,
@@ -205,7 +189,140 @@ export default {
       type:""
     }
   },
+    computed: {
+    qrCodeList() {
+      if (this.qrCodes && this.qrCodes.includes(' ')) {
+        return this.qrCodes.split(' ').filter(item => item.trim());
+      }
+      return [];
+    }
+  },
+  watch: {
+    qrCodes: {
+      handler(newVal) {
+        if (newVal && newVal.includes(' ')) {
+          this.qrCodeType = 'multiple';
+        } else {
+          this.qrCodeType = 'single';
+        }
+      },
+      immediate: true
+    }
+  },
   methods: {
+        // ================= 增量：新增的兼容渲染方法 =================
+    getOrderGoodsList(orderShow, type) {
+      let raw = type == 3 ? orderShow.products : orderShow.goods;
+      if (!raw) return [];
+      if (Array.isArray(raw)) return raw;
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    },
+    getOrderImgUrl(item) {
+      let url = item.imageUrl || item.goodImg || item.itemImage || item.goodsImage || item.productImage || '';
+      if (!url) return 'https://yxfmm.bjyxfl.com/imgs/default-image.png';
+      url = url.replace(/^http:\/\//, 'https://');
+      url = url.split('!')[0];
+      return url;
+    },
+    onImgError(e) {
+      const fallback = 'https://yxfmm.bjyxfl.com/imgs/default-image.png';
+      if (e.target.src !== fallback) e.target.src = fallback;
+    },
+    getOrderGoodsName(item) {
+      return item.nameCn || item.goodName || item.itemName || item.productName || item.goodsName || item.name || ''
+    },
+    getOrderGoodsSpec(item) {
+      return item.config || item.listname || item.goodlistname || item.memo || item.skuCode || '';
+    },
+    getOrderPrice(item) {
+      let price = item.oPrice || item.sellPrice || item.amount || item.sumprice || item.totalAmount || 0
+      if (typeof price === 'number') {
+        return price.toFixed(2);
+      }
+      return price;
+    },
+    getQRCode() {
+      let opts = {
+        errorCorrectionLevel: "H", type: "image/png", quality: 0.3, margin: 0, width: 150, height: 150,
+        color: { dark: "#000000", light: "#fff" },
+      }
+      if (this.qrCodeType === 'single') {
+        let canvas = document.getElementById("QRCode_header");
+        if (canvas && this.qrCodes) {
+          QRCode.toCanvas(canvas, this.qrCodes, opts, (error) => {
+            if (error) console.log("二维码加载失败", error);
+          });
+        }
+      } else if (this.qrCodeType === 'multiple') {
+        this.qrCodeList.forEach((code, index) => {
+          let canvas = document.getElementById("QRCode_header_" + index);
+          if (canvas && code) {
+            QRCode.toCanvas(canvas, code, opts, (error) => {
+              if (error) console.log(`二维码${index + 1}加载失败`, error);
+            });
+          }
+        });
+      }
+    },
+     getNewOrderDetailMethod(id, type) {
+      this.takeCodes = []
+      this.qrCodes = ''
+      getNewOrderDetail({
+        token: localStorage.getItem("token"),
+        id: id
+      }).then(res => {
+        this.loadingflag = false
+        if (res.code == 200) {
+          this.orderShow = res.data.order_show
+          this.order = res.data.order || {}
+          this.collectFlag = res.data.collect_flag || ""
+          this.types = this.orderShow.type
+
+          this.orderInfo[0].content = this.orderShow.statusstr
+          this.orderInfo[1].content = this.orderShow.storeName
+          this.orderInfo[2].content = this.orderShow.storeAddress
+          this.orderInfo[3].content = this.orderShow.packFlag == 0 ? "店内用餐" : this.orderShow.packFlag == 1 ? "打包" : this.orderShow.packFlag == 2 ? "外送" : ""
+          this.orderInfo[4].content = this.orderShow.orderid
+
+          if (this.orderShow.add_time) {
+            this.orderInfo[5].content = this.timestampToTime(this.orderShow.add_time)
+          }
+          this.orderInfo[6].content = this.orderShow.phone
+
+          // ===== 原有 takeCode 逻辑保留 =====
+          if (this.orderShow.takeCode && this.orderShow.takeCode.length > 0) {
+            this.qrCodes = this.orderShow.takeCode.length === 1 ? this.orderShow.takeCode[0] : this.orderShow.takeCode.join(' ')
+          }
+
+          // ===== 新增：兼容 takeInfoList（type 4 等） =====
+          const takeInfoList = this.orderShow.takeInfoList || []
+          if (takeInfoList.length > 0) {
+            // 取餐码
+            this.takeCodes = takeInfoList.map(i => i.takeInfo).filter(Boolean)
+            // 二维码：仅当原有 takeCode 未产出 qrCodes 时才用 qrData 补
+            if (!this.qrCodes) {
+              const qrList = takeInfoList.map(i => i.qrData).filter(Boolean)
+              if (qrList.length > 0) {
+                this.qrCodes = qrList.length === 1 ? qrList[0] : qrList.join(' ')
+              }
+            }
+          }
+
+          // ===== 原有生成二维码逻辑保留 =====
+          if (this.qrCodes) {
+            this.$nextTick(() => {
+              this.getQRCode()
+            })
+          }
+        }
+      })
+    },
+    
     toPay() {
       //     num1: this.num1,
       //     num2: this.num2,
@@ -376,12 +493,21 @@ export default {
     this.pf = this.$route.query.pf
     this.storeId = this.$route.query.storeId
     this.type = this.$route.query.type
+
+     if (this.$route.query.isNew == 1) {
+      this.getNewOrderDetailMethod(this.$route.query.id, this.$route.query.pf)
+    }
+
+
     if(this.type == 1){
       this.getCateringdetail(this.$route.query.id, this.$route.query.pf)
     }else if(this.type==2){
       this.getorderdetail(this.$route.query.id, this.$route.query.pf)
     }else if(this.type==3){
       this.getorderdetails(this.$route.query.id, this.$route.query.pf)
+    }else if (this.type == 4) {
+
+      this.getNewOrderDetailMethod(this.$route.query.id, this.$route.query.pf)
     }
   }
 }
@@ -612,5 +738,35 @@ export default {
 .startTime {
   font-size: 12px;
   color: #818080;
+}
+//
+
+.code-section,
+.qrcode-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 15px;
+}
+
+.code-value {
+  font-size: 16px;
+  font-weight: bold;
+  color: #333;
+}
+
+.code-item {
+  margin-right: 5px;
+}
+
+.qrcode-wrapper {
+  display: flex;
+  margin: 10px auto;
+  justify-content: center;
+}
+
+.qrcode-item {
+  margin: 10px auto;
 }
 </style>
